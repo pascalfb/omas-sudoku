@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Omas Sudoku</title>
+<meta name="claude:search" content="Ein einfaches, gut lesbares Sudoku-Spiel mit drei Schwierigkeitsstufen: leicht, mittel und schwer. Man klickt ein Feld an und wählt eine Zahl über große Tasten oder die Tastatur; falsche Zahlen werden rot markiert, dazu gibt es Tipp, Rückgängig, eine Uhr mit Bestzeit je Stufe, sanfte Töne und eine kleine Zählung gelöster Rätsel. Großes weißes Spielfeld auf hellem Himmelblau wie eine Rätselheft-Seite, der Spielstand wird automatisch gespeichert.">
+<meta name="apple-mobile-web-app-title" content="Omas Sudoku">
+<meta name="theme-color" content="#dcebf8">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+/* VOICE: ruhig, freundlich, groß – für eine ältere Spielerin ohne Technik-Ballast
+   IDEA: die Rätselseite einer Zeitschrift – weißes Spielfeld auf hellem Himmelblau
+   PICTURE: das Spielfeld selbst, so groß wie das Fenster es erlaubt
+   COLOUR+TYPE: immer hell – Himmelblau, weißes Papier, gelbe Markierung; Systemschrift (läuft offline), große Ziffern
+   LAYOUT: Feld links, Zahlentasten rechts; bei schmalem Fenster untereinander */
+:root{color-scheme:light;--grund:#dcebf8;--grund-ink:#10243e;--blau:#1f3a5f;--papier:#fff;--tinte:#111827;--eigen:#1554c0;--tipp:#1d7a3a;--falsch:#c62828;--falsch-bg:#fde2e2;--wahl:#ffd84a;--bereich:#edf2f9;--gleich:#fff0a8;--linie:#a3adbb;--rahmen:#111827;--knopf:#fff;--knopf-ink:#111827;--knopf-rand:#b4c6da}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--grund);color:var(--grund-ink);font:18px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+button{font:inherit;font-weight:650;min-height:56px;padding:0 18px;border-radius:14px;border:2px solid var(--knopf-rand);background:var(--knopf);color:var(--knopf-ink);cursor:pointer;box-shadow:0 3px 0 rgba(16,36,62,.18)}
+button:active{transform:translateY(2px);box-shadow:none}
+button:focus-visible{outline:4px solid var(--wahl);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.kopf{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:16px max(3vw,16px) 8px}
+.kopf h1{margin:0;font-size:36px;line-height:1.05;font-weight:800}
+.statistik{margin:4px 0 0;font-size:16px;opacity:.7}
+.neu{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.neu span{font-size:20px;font-weight:700;color:#000}
+.neu button{min-width:110px;font-size:20px}
+</style>
+<header class="kopf">
+  <div class="titel">
+    <h1>Omas Sudoku</h1>
+    <p id="statistik" class="statistik" hidden></p>
+  </div>
+  <div class="neu" role="group" aria-label="Neues Spiel">
+    <span>Neues Spiel:</span>
+    <button data-stufe="leicht">Leicht</button>
+    <button data-stufe="mittel">Mittel</button>
+    <button data-stufe="schwer">Schwer</button>
+  </div>
+</header>
+
+<style>
+.spiel{display:grid;grid-template-columns:auto minmax(270px,360px);gap:clamp(18px,3vw,44px);justify-content:center;align-items:start;padding:10px max(3vw,16px) 28px}
+#brett{container-type:inline-size;width:clamp(300px,min(calc(100vh - 130px),58vw),820px);aspect-ratio:1;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(9,minmax(0,1fr));background:var(--papier);border:4px solid var(--rahmen);border-radius:10px;overflow:hidden;box-shadow:0 14px 34px rgba(16,36,62,.2)}
+.z{display:grid;place-items:center;border-right:1px solid var(--linie);border-bottom:1px solid var(--linie);font-size:6.6cqw;line-height:1;cursor:pointer;color:var(--tinte);font-variant-numeric:tabular-nums;transition:background-color .12s}
+.z:nth-child(9n){border-right:0}.z:nth-child(n+73){border-bottom:0}
+.rr{border-right:3px solid var(--rahmen)}.ur{border-bottom:3px solid var(--rahmen)}
+.vor{font-weight:750}
+.eigen{color:var(--eigen);font-weight:500}
+.tipp{color:var(--tipp)}
+.bereich{background:var(--bereich)}
+.gleich{background:var(--gleich)}
+.falsch{color:var(--falsch);background:var(--falsch-bg)}
+.wahl{background:var(--wahl)}
+@keyframes welle{0%{transform:scale(1)}40%{transform:scale(.8);background:var(--wahl)}100%{transform:scale(1)}}
+.geloest .z{animation:welle .7s ease both;animation-delay:calc(var(--d) * 45ms)}
+.seite{display:grid;gap:14px}
+.status{margin:0;font-size:23px;font-weight:700;line-height:1.2}
+.statusblock{display:grid;gap:2px}
+.zeit{margin:0;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;opacity:.85}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pad button{min-height:74px;font-size:36px;font-weight:700;padding:0}
+.pad button.voll{opacity:.4}
+.werkzeuge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.werkzeuge button{font-size:19px;padding:0 8px}
+#tipp{grid-column:1/-1}
+.meldung{margin:0;min-height:2.9em;font-size:19px;line-height:1.4}
+@media (max-width:820px),(max-aspect-ratio:1/1){
+  .spiel{grid-template-columns:minmax(0,1fr);justify-items:center}
+  #brett{width:min(94vw,640px)}
+  .seite{width:min(94vw,640px)}
+  .pad{grid-template-columns:repeat(9,minmax(0,1fr));gap:6px}
+  .pad button{min-height:60px;font-size:28px;border-radius:10px}
+  .werkzeuge{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #tipp{grid-column:auto}
+}
+@media (max-width:480px){.werkzeuge{grid-template-columns:repeat(2,minmax(0,1fr))}#tipp{grid-column:1/-1}.kopf h1{font-size:30px}.neu button{min-width:0;flex:1}.neu{width:100%}.neu span{width:100%}}
+</style>
+<main class="spiel">
+  <div id="brett" role="grid" aria-label="Sudoku-Spielfeld"></div>
+  <section class="seite" aria-label="Eingabe">
+    <div class="statusblock">
+      <p id="status" class="status"></p>
+      <p id="zeit" class="zeit" aria-live="off"></p>
+      <p id="best" class="zeit" hidden></p>
+    </div>
+    <div id="pad" class="pad"></div>
+    <div class="werkzeuge">
+      <button id="loeschen">Löschen</button>
+      <button id="zurueck">Rückgängig</button>
+      <button id="tipp">Tipp</button>
+    </div>
+    <p id="meldung" class="meldung" aria-live="polite"></p>
+  </section>
+</main>
+
+<style>
+.dialog{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:rgba(16,36,62,.4);z-index:10}
+.dialog[hidden]{display:none}
+.karte{width:min(540px,100%);background:var(--papier);color:var(--tinte);border-radius:22px;padding:30px;box-shadow:0 30px 60px rgba(16,36,62,.3)}
+.karte h2{margin:0 0 10px;font-size:38px;line-height:1.05}
+.karte p{margin:0 0 22px;font-size:21px}
+.dknoepfe{display:flex;flex-wrap:wrap;gap:12px}
+.dknoepfe button{flex:1 1 140px;min-height:62px;font-size:21px;border-color:var(--linie)}
+.dknoepfe button.haupt{background:var(--blau);color:#fff;border-color:var(--blau)}
+</style>
+<div id="dialog" class="dialog" hidden>
+  <div class="karte" role="dialog" aria-modal="true" aria-labelledby="dTitel">
+    <h2 id="dTitel"></h2>
+    <p id="dText"></p>
+    <div id="dKnoepfe" class="dknoepfe"></div>
+  </div>
+</div>
+
+<script>
+{
+// ===================== EINSTELLUNGEN (hier anpassen) =====================
+const EINSTELLUNGEN = {
+  fehlerSofortZeigen: true,   // falsche Zahlen sofort rot markieren
+  tippErlaubt: true,          // Taste "Tipp" anzeigen
+  timerAnzeigen: true,        // Spielzeit anzeigen (pausiert, wenn das Fenster minimiert ist)
+  ton: true,                  // Ton bei falscher Zahl und bei gelöstem Rätsel
+  lautstaerke: 0.3,           // 0.1 = leise … 0.6 = laut
+  stufen: {                   // vorgaben = Anzahl vorgegebener Zahlen (weniger = schwerer)
+    leicht: { name: 'Leicht', vorgaben: 40, nurEinfacheSchritte: true },
+    mittel: { name: 'Mittel', vorgaben: 32, nurEinfacheSchritte: true },
+    schwer: { name: 'Schwer', vorgaben: 26, nurEinfacheSchritte: false }
+  }
+};
+const SPEICHER = 'oma-sudoku-v1';
+const BESTZEITEN = 'oma-sudoku-bestzeiten';
+const STATISTIK = 'oma-sudoku-statistik';
+
+// ===================== Rätsel-Generator =====================
+const R = [], C = [], X = [], NACHBARN = [], EINHEITEN = [];
+for (let i = 0; i < 81; i++) { R[i] = Math.floor(i / 9); C[i] = i % 9; X[i] = Math.floor(R[i] / 3) * 3 + Math.floor(C[i] / 3); }
+const alle = [...Array(81).keys()];
+for (let k = 0; k < 9; k++) {
+  EINHEITEN.push(alle.filter(i => R[i] === k), alle.filter(i => C[i] === k), alle.filter(i => X[i] === k));
+}
+for (let i = 0; i < 81; i++) NACHBARN[i] = alle.filter(j => j !== i && (R[j] === R[i] || C[j] === C[i] || X[j] === X[i]));
+const bits = m => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
+const mischen = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Backtracking mit Bitmasken; zählt Lösungen bis "grenze"
+function loesen(start, grenze, zufall) {
+  const g = start.slice(), rm = Array(9).fill(0), cm = Array(9).fill(0), xm = Array(9).fill(0);
+  for (let i = 0; i < 81; i++) if (g[i]) {
+    const b = 1 << g[i];
+    if ((rm[R[i]] | cm[C[i]] | xm[X[i]]) & b) return { anzahl: 0, erste: null };
+    rm[R[i]] |= b; cm[C[i]] |= b; xm[X[i]] |= b;
+  }
+  let anzahl = 0, erste = null;
+  const rek = () => {
+    let best = -1, bm = 0, bn = 10;
+    for (let i = 0; i < 81; i++) {
+      if (g[i]) continue;
+      const m = ~(rm[R[i]] | cm[C[i]] | xm[X[i]]) & 0x3FE, n = bits(m);
+      if (n < bn) { bn = n; best = i; bm = m; if (n < 2) break; }
+    }
+    if (best < 0) { anzahl++; if (!erste) erste = g.slice(); return anzahl >= grenze; }
+    if (bn === 0) return false;
+    const ds = []; for (let d = 1; d <= 9; d++) if (bm & (1 << d)) ds.push(d);
+    if (zufall) mischen(ds);
+    const r = R[best], c = C[best], x = X[best];
+    for (const d of ds) {
+      const b = 1 << d; g[best] = d; rm[r] |= b; cm[c] |= b; xm[x] |= b;
+      if (rek()) return true;
+      rm[r] &= ~b; cm[c] &= ~b; xm[x] &= ~b;
+    }
+    g[best] = 0; return false;
+  };
+  rek();
+  return { anzahl, erste };
+}
+
+function kandidaten(g, i) { let m = 0x3FE; for (const j of NACHBARN[i]) if (g[j]) m &= ~(1 << g[j]); return m; }
+
+// Lösbar nur mit einfachen Schritten (nackte und versteckte Einer)?
+function einfachLoesbar(start) {
+  const g = start.slice();
+  let weiter = true;
+  while (weiter) {
+    weiter = false;
+    const k = g.map((v, i) => v ? 0 : kandidaten(g, i));
+    for (let i = 0; i < 81; i++) if (!g[i]) {
+      if (!k[i]) return false;
+      if (bits(k[i]) === 1) { g[i] = Math.log2(k[i]); weiter = true; }
+    }
+    if (weiter) continue;
+    for (const e of EINHEITEN) for (let d = 1; d <= 9; d++) {
+      let pos = -1, n = 0;
+      for (const i of e) { if (g[i] === d) { n = -1; break; } if (!g[i] && (k[i] & (1 << d))) { n++; pos = i; } }
+      if (n === 1) { g[pos] = d; weiter = true; }
+    }
+  }
+  return g.every(v => v);
+}
+
+function erzeugen(stufe) {
+  const s = EINSTELLUNGEN.stufen[stufe];
+  let letztes = null;
+  for (let versuch = 0; versuch < 40; versuch++) {
+    const loesung = loesen(Array(81).fill(0), 1, true).erste;
+    const raetsel = loesung.slice();
+    let anzahl = 81;
+    // symmetrisch Zahlen entfernen, solange die Lösung eindeutig bleibt
+    for (const i of mischen([...Array(41).keys()])) {
+      if (anzahl <= s.vorgaben) break;
+      const j = 80 - i, a = raetsel[i], b = raetsel[j];
+      raetsel[i] = 0; raetsel[j] = 0;
+      if (loesen(raetsel, 2, false).anzahl !== 1) { raetsel[i] = a; raetsel[j] = b; }
+      else anzahl -= (i === j ? 1 : 2);
+    }
+    letztes = { raetsel, loesung };
+    if (!s.nurEinfacheSchritte || einfachLoesbar(raetsel)) return letztes;
+  }
+  return letztes;
+}
+
+// ===================== Spielzustand =====================
+const $ = id => document.getElementById(id);
+const brett = $('brett'), pad = $('pad'), statusEl = $('status'), meldungEl = $('meldung');
+const zeitEl = $('zeit'), bestEl = $('best'), statistikEl = $('statistik'), tippBtn = $('tipp'), zurueckBtn = $('zurueck');
+const dialog = $('dialog'), dTitel = $('dTitel'), dText = $('dText'), dKnoepfe = $('dKnoepfe');
+let S = null, auswahl = -1, dialogOffen = false;
+
+const zellen = alle.map(i => {
+  const z = document.createElement('div');
+  z.className = 'z' + (C[i] === 2 || C[i] === 5 ? ' rr' : '') + (R[i] === 2 || R[i] === 5 ? ' ur' : '');
+  z.style.setProperty('--d', R[i] + C[i]);
+  z.setAttribute('role', 'gridcell');
+  z.addEventListener('click', () => { if (S && !S.fertig) { auswahl = i; meldung(''); zeichnen(); } });
+  brett.appendChild(z);
+  return z;
+});
+const padKnoepfe = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => {
+  const b = document.createElement('button');
+  b.textContent = d; b.setAttribute('aria-label', 'Zahl ' + d);
+  b.addEventListener('click', () => eingeben(d));
+  pad.appendChild(b);
+  return b;
+});
+
+function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(S)); } catch (e) {} }
+function laden() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SPEICHER) || 'null');
+    if (s && Array.isArray(s.werte) && s.werte.length === 81 && EINSTELLUNGEN.stufen[s.stufe]) { if (typeof s.zeit !== 'number') s.zeit = 0; return s; }
+  } catch (e) {}
+  return null;
+}
+function meldung(t) { meldungEl.textContent = t; }
+
+// ===================== Timer =====================
+const zeitText = sek => {
+  const h = Math.floor(sek / 3600), m = Math.floor(sek % 3600 / 60), s2 = sek % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0');
+};
+function zeitZeigen() {
+  zeitEl.hidden = !EINSTELLUNGEN.timerAnzeigen;
+  zeitEl.textContent = 'Zeit: ' + zeitText(S.zeit || 0);
+}
+function bestzeitenLaden() {
+  try { return JSON.parse(localStorage.getItem(BESTZEITEN) || '{}') || {}; } catch (e) { return {}; }
+}
+function bestzeitZeigen() {
+  const b = bestzeitenLaden()[S.stufe];
+  bestEl.hidden = !EINSTELLUNGEN.timerAnzeigen || !b;
+  bestEl.textContent = b ? 'Bestzeit ' + EINSTELLUNGEN.stufen[S.stufe].name + ': ' + zeitText(b) : '';
+}
+function statistikLaden() {
+  try { return JSON.parse(localStorage.getItem(STATISTIK) || '{}') || {}; } catch (e) { return {}; }
+}
+function statistikZaehlen(stufe) {
+  const st = statistikLaden(); st[stufe] = (st[stufe] || 0) + 1;
+  try { localStorage.setItem(STATISTIK, JSON.stringify(st)); } catch (e) {}
+}
+function statistikZeigen() {
+  const st = statistikLaden();
+  const summe = Object.values(st).reduce((a, n) => a + (Number(n) || 0), 0);
+  statistikEl.hidden = !summe;
+  statistikEl.textContent = 'Schon ' + summe + ' Rätsel gelöst';
+}
+
+// ===================== Töne (ohne Dateien, per Web Audio) =====================
+let audio = null;
+function ton(noten, art) {
+  if (!EINSTELLUNGEN.ton) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audio) audio = new AC();
+    if (audio.state === 'suspended') audio.resume();
+    const start = audio.currentTime + 0.02, v = EINSTELLUNGEN.lautstaerke;
+    for (const [freq, ab, dauer] of noten) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = start + ab;
+      o.type = art; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(t + dauer + 0.05);
+    }
+  } catch (e) {}
+}
+const tonFalsch = () => ton([[311, 0, 0.22], [233, 0.16, 0.35]], 'sine');
+const tonGeloest = () => ton([[523, 0, 0.3], [659, 0.15, 0.3], [784, 0.3, 0.3], [1047, 0.45, 0.8]], 'triangle');
+
+function bestzeitMerken(stufe, zeit) {
+  const b = bestzeitenLaden();
+  const alt = b[stufe], neu = !alt || zeit < alt;
+  if (neu) { b[stufe] = zeit; try { localStorage.setItem(BESTZEITEN, JSON.stringify(b)); } catch (e) {} }
+  return { neu, alt };
+}
+
+function neuesSpiel(stufe) {
+  const { raetsel, loesung } = erzeugen(stufe);
+  S = { stufe, raetsel, loesung, werte: raetsel.slice(), tipps: Array(81).fill(false), verlauf: [], fertig: false, zeit: 0, tippGenutzt: false };
+  auswahl = -1;
+  brett.classList.remove('geloest');
+  meldung('');
+  speichern(); zeichnen();
+}
+
+function angefangen() {
+  return S && !S.fertig && S.werte.some((v, i) => v && !S.raetsel[i]);
+}
+
+function frageNeuesSpiel(stufe) {
+  if (!angefangen()) return neuesSpiel(stufe);
+  zeigeDialog('Neues Spiel beginnen?',
+    'Das angefangene Rätsel wird dann beendet. Neue Stufe: ' + EINSTELLUNGEN.stufen[stufe].name + '.',
+    [{ text: 'Ja, neues Spiel', haupt: true, aktion: () => neuesSpiel(stufe) }, { text: 'Nein, weiterspielen' }]);
+}
+
+function merken(i) {
+  S.verlauf.push({ i, w: S.werte[i], t: S.tipps[i] });
+  if (S.verlauf.length > 200) S.verlauf.shift();
+}
+
+function eingeben(d) {
+  if (!S || S.fertig || dialogOffen) return;
+  if (auswahl < 0) return meldung('Bitte zuerst ein leeres Feld anklicken.');
+  if (S.raetsel[auswahl]) return meldung('Diese Zahl ist vorgegeben und bleibt stehen.');
+  const i = auswahl; meldung('');
+  if (S.werte[i] === d) return;
+  merken(i); S.werte[i] = d; S.tipps[i] = false;
+  if (EINSTELLUNGEN.fehlerSofortZeigen && d !== S.loesung[i]) tonFalsch();
+  weiter();
+}
+
+function loeschen() {
+  if (!S || S.fertig || auswahl < 0 || S.raetsel[auswahl]) return;
+  const i = auswahl;
+  if (!S.werte[i]) return;
+  merken(i); S.werte[i] = 0; S.tipps[i] = false; meldung('');
+  weiter();
+}
+
+function rueckgaengig() {
+  if (!S || S.fertig) return;
+  const e = S.verlauf.pop();
+  if (!e) return;
+  S.werte[e.i] = e.w; S.tipps[e.i] = e.t; auswahl = e.i; meldung('');
+  speichern(); zeichnen();
+}
+
+function tipp() {
+  if (!S || S.fertig) return;
+  let i = auswahl;
+  if (i < 0 || S.raetsel[i] || S.werte[i] === S.loesung[i]) {
+    const falsche = alle.filter(k => S.werte[k] && S.werte[k] !== S.loesung[k]);
+    const offen = falsche.length ? falsche : alle.filter(k => S.werte[k] !== S.loesung[k]);
+    if (!offen.length) return;
+    i = offen[Math.floor(Math.random() * offen.length)];
+  }
+  const d = S.loesung[i];
+  merken(i); S.werte[i] = d; S.tipps[i] = true; S.tippGenutzt = true;
+  auswahl = i; meldung('Tipp: In das gelbe Feld gehört die ' + d + '.');
+  weiter();
+}
+
+function weiter() {
+  if (S.werte.every((v, i) => v === S.loesung[i])) {
+    S.fertig = true; auswahl = -1;
+    statistikZaehlen(S.stufe);
+    tonGeloest();
+    meldung('Gelöst! Oben eine Stufe wählen für ein neues Spiel.');
+    speichern(); zeichnen();
+    brett.classList.add('geloest');
+    const name = EINSTELLUNGEN.stufen[S.stufe].name;
+    let text = 'Das Rätsel ist gelöst – wunderbar gemacht.';
+    if (EINSTELLUNGEN.timerAnzeigen) {
+      text += ' Zeit: ' + zeitText(S.zeit) + '.';
+      if (!S.tippGenutzt) {
+        const b = bestzeitMerken(S.stufe, S.zeit);
+        bestzeitZeigen();
+        if (b.neu && b.alt) text += ' Neue Bestzeit für ' + name + '!';
+        else if (!b.neu) text += ' Bestzeit ' + name + ': ' + zeitText(b.alt) + '.';
+      }
+    }
+    text += ' Noch eins?';
+    setTimeout(() => zeigeDialog('Geschafft!', text,
+      Object.keys(EINSTELLUNGEN.stufen).map(k => ({ text: EINSTELLUNGEN.stufen[k].name, haupt: k === S.stufe, aktion: () => neuesSpiel(k) }))), 1100);
+  } else { speichern(); zeichnen(); }
+}
+
+function zeichnen() {
+  const sw = auswahl >= 0 ? S.werte[auswahl] : 0;
+  const nah = new Set(auswahl >= 0 ? NACHBARN[auswahl] : []);
+  for (let i = 0; i < 81; i++) {
+    const z = zellen[i], v = S.werte[i], vor = !!S.raetsel[i];
+    const falsch = EINSTELLUNGEN.fehlerSofortZeigen && v && !vor && v !== S.loesung[i];
+    z.classList.toggle('vor', vor);
+    z.classList.toggle('eigen', !!v && !vor);
+    z.classList.toggle('falsch', !!falsch);
+    z.classList.toggle('tipp', !!S.tipps[i] && !falsch);
+    z.classList.toggle('wahl', i === auswahl);
+    z.classList.toggle('bereich', nah.has(i));
+    z.classList.toggle('gleich', !!sw && v === sw && i !== auswahl);
+    z.textContent = v || '';
+    z.setAttribute('aria-label', 'Zeile ' + (R[i] + 1) + ', Spalte ' + (C[i] + 1) + ': ' + (v || 'leer'));
+  }
+  const richtig = Array(10).fill(0);
+  S.werte.forEach((v, i) => { if (v && v === S.loesung[i]) richtig[v]++; });
+  padKnoepfe.forEach((b, n) => b.classList.toggle('voll', richtig[n + 1] >= 9));
+  tippBtn.hidden = !EINSTELLUNGEN.tippErlaubt;
+  zurueckBtn.disabled = S.fertig || !S.verlauf.length;
+  const name = EINSTELLUNGEN.stufen[S.stufe].name;
+  zeitZeigen();
+  bestzeitZeigen();
+  statistikZeigen();
+  statusEl.textContent = S.fertig ? name + ' · gelöst!' : name;
+}
+
+function zeigeDialog(titel, text, knoepfe) {
+  dTitel.textContent = titel; dText.textContent = text; dKnoepfe.innerHTML = '';
+  for (const k of knoepfe) {
+    const b = document.createElement('button');
+    b.textContent = k.text; b.className = (k.haupt ? 'haupt' : '') + (k.klasse ? ' ' + k.klasse : '');
+    b.addEventListener('click', () => { schliesseDialog(); if (k.aktion) k.aktion(); });
+    dKnoepfe.appendChild(b);
+  }
+  dialog.hidden = false; dialogOffen = true;
+}
+function schliesseDialog() { dialog.hidden = true; dialogOffen = false; }
+
+// ===================== Bedienung =====================
+document.querySelectorAll('[data-stufe]').forEach(b => b.addEventListener('click', () => frageNeuesSpiel(b.dataset.stufe)));
+$('loeschen').addEventListener('click', loeschen);
+zurueckBtn.addEventListener('click', rueckgaengig);
+tippBtn.addEventListener('click', tipp);
+document.addEventListener('keydown', e => {
+  if (dialogOffen) { if (e.key === 'Escape') schliesseDialog(); return; }
+  if (!S) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return rueckgaengig(); }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[1-9]$/.test(e.key)) { e.preventDefault(); eingeben(+e.key); }
+  else if (['Backspace', 'Delete', '0', ' '].includes(e.key)) { e.preventDefault(); loeschen(); }
+  else if (e.key.startsWith('Arrow') && !S.fertig) {
+    e.preventDefault();
+    if (auswahl < 0) auswahl = 40;
+    else {
+      let r = R[auswahl], c = C[auswahl];
+      if (e.key === 'ArrowUp') r = (r + 8) % 9; if (e.key === 'ArrowDown') r = (r + 1) % 9;
+      if (e.key === 'ArrowLeft') c = (c + 8) % 9; if (e.key === 'ArrowRight') c = (c + 1) % 9;
+      auswahl = r * 9 + c;
+    }
+    zeichnen();
+  }
+});
+
+// Uhr: zählt nur, solange gespielt wird und das Fenster sichtbar ist
+let takt = 0;
+setInterval(() => {
+  if (!S || S.fertig || dialogOffen || document.hidden) return;
+  S.zeit = (S.zeit || 0) + 1;
+  zeitZeigen();
+  if (++takt % 5 === 0) speichern();
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden && S) speichern(); });
+window.addEventListener('pagehide', () => { if (S) speichern(); });
+
+// Start: letzten Spielstand fortsetzen oder neues leichtes Spiel
+S = laden();
+if (S && !S.fertig) zeichnen();
+else neuesSpiel(S ? S.stufe : 'leicht');
+
+// Offline-Fähigkeit, wenn die Seite von einem eigenen Server kommt
+try {
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+} catch (e) {}
+}
+</script>
+</body>
+</html>
