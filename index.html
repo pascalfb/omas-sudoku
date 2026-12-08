@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Omas Sudoku</title>
-<meta name="claude:search" content="Ein einfaches, gut lesbares Sudoku-Spiel mit drei Schwierigkeitsstufen: leicht, mittel und schwer. Man klickt ein Feld an und wählt eine Zahl über große Tasten oder die Tastatur; falsche Zahlen werden rot markiert, dazu gibt es Tipp, Rückgängig, eine Uhr mit Bestzeit je Stufe, sanfte Töne und eine kleine Zählung gelöster Rätsel. Großes weißes Spielfeld auf hellem Himmelblau wie eine Rätselheft-Seite, der Spielstand wird automatisch gespeichert.">
+<meta name="claude:search" content="Ein einfaches, gut lesbares Sudoku-Spiel mit drei Schwierigkeitsstufen: leicht, mittel und schwer. Man klickt ein Feld an und wählt eine Zahl über große Tasten oder die Tastatur; falsche Zahlen werden rot markiert, dazu gibt es Tipp, Rückgängig, eine Uhr mit Bestzeit je Stufe, sanfte Töne und eine kleine Zählung gelöster Rätsel. Beim Öffnen wählt man auf einer großen Startseite die Stufe; großes weißes Spielfeld auf hellem Himmelblau wie eine Rätselheft-Seite.">
 <meta name="apple-mobile-web-app-title" content="Omas Sudoku">
 <meta name="theme-color" content="#dcebf8">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -116,6 +116,30 @@ button:disabled{opacity:.45;cursor:default}
 .dknoepfe button{flex:1 1 140px;min-height:62px;font-size:21px;border-color:var(--linie)}
 .dknoepfe button.haupt{background:var(--blau);color:#fff;border-color:var(--blau)}
 </style>
+<style>
+.start{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:var(--grund);overflow:auto}
+.start[hidden]{display:none}
+.startkarte{width:min(820px,100%);display:grid;gap:18px;text-align:center}
+.starttitel{margin:0;font-size:clamp(46px,8vw,80px);line-height:1.05;font-weight:800}
+.startstat{margin:-6px 0 0;font-size:18px;opacity:.7}
+.frage{margin:14px 0 4px;font-size:clamp(22px,3vw,30px);font-weight:600}
+.stufen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.stufen button{min-height:clamp(110px,22vh,180px);font-size:clamp(30px,4.4vw,46px);font-weight:800;border-radius:24px;border-width:3px}
+@media (max-width:600px){.stufen{grid-template-columns:minmax(0,1fr)}.stufen button{min-height:96px}}
+</style>
+<section id="start" class="start" aria-label="Stufe wählen">
+  <div class="startkarte">
+    <h2 class="starttitel">Omas Sudoku</h2>
+    <p id="startStat" class="startstat" hidden></p>
+    <p class="frage">Welche Stufe soll es sein?</p>
+    <div class="stufen">
+      <button data-start="leicht">Leicht</button>
+      <button data-start="mittel">Mittel</button>
+      <button data-start="schwer">Schwer</button>
+    </div>
+  </div>
+</section>
+
 <div id="dialog" class="dialog" hidden>
   <div class="karte" role="dialog" aria-modal="true" aria-labelledby="dTitel">
     <h2 id="dTitel"></h2>
@@ -139,7 +163,6 @@ const EINSTELLUNGEN = {
     schwer: { name: 'Schwer', vorgaben: 26, nurEinfacheSchritte: false }
   }
 };
-const SPEICHER = 'oma-sudoku-v1';
 const BESTZEITEN = 'oma-sudoku-bestzeiten';
 const STATISTIK = 'oma-sudoku-statistik';
 
@@ -233,6 +256,7 @@ function erzeugen(stufe) {
 // ===================== Spielzustand =====================
 const $ = id => document.getElementById(id);
 const brett = $('brett'), pad = $('pad'), statusEl = $('status'), meldungEl = $('meldung');
+const startEl = $('start'), startStat = $('startStat');
 const zeitEl = $('zeit'), bestEl = $('best'), statistikEl = $('statistik'), tippBtn = $('tipp'), zurueckBtn = $('zurueck');
 const dialog = $('dialog'), dTitel = $('dTitel'), dText = $('dText'), dKnoepfe = $('dKnoepfe');
 let S = null, auswahl = -1, dialogOffen = false;
@@ -254,14 +278,6 @@ const padKnoepfe = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => {
   return b;
 });
 
-function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(S)); } catch (e) {} }
-function laden() {
-  try {
-    const s = JSON.parse(localStorage.getItem(SPEICHER) || 'null');
-    if (s && Array.isArray(s.werte) && s.werte.length === 81 && EINSTELLUNGEN.stufen[s.stufe]) { if (typeof s.zeit !== 'number') s.zeit = 0; return s; }
-  } catch (e) {}
-  return null;
-}
 function meldung(t) { meldungEl.textContent = t; }
 
 // ===================== Timer =====================
@@ -291,8 +307,10 @@ function statistikZaehlen(stufe) {
 function statistikZeigen() {
   const st = statistikLaden();
   const summe = Object.values(st).reduce((a, n) => a + (Number(n) || 0), 0);
-  statistikEl.hidden = !summe;
-  statistikEl.textContent = 'Schon ' + summe + ' Rätsel gelöst';
+  for (const el of [statistikEl, startStat]) {
+    el.hidden = !summe;
+    el.textContent = 'Schon ' + summe + ' Rätsel gelöst';
+  }
 }
 
 // ===================== Töne (ohne Dateien, per Web Audio) =====================
@@ -332,7 +350,7 @@ function neuesSpiel(stufe) {
   auswahl = -1;
   brett.classList.remove('geloest');
   meldung('');
-  speichern(); zeichnen();
+  zeichnen();
 }
 
 function angefangen() {
@@ -375,7 +393,7 @@ function rueckgaengig() {
   const e = S.verlauf.pop();
   if (!e) return;
   S.werte[e.i] = e.w; S.tipps[e.i] = e.t; auswahl = e.i; meldung('');
-  speichern(); zeichnen();
+  zeichnen();
 }
 
 function tipp() {
@@ -399,7 +417,7 @@ function weiter() {
     statistikZaehlen(S.stufe);
     tonGeloest();
     meldung('Gelöst! Oben eine Stufe wählen für ein neues Spiel.');
-    speichern(); zeichnen();
+    zeichnen();
     brett.classList.add('geloest');
     const name = EINSTELLUNGEN.stufen[S.stufe].name;
     let text = 'Das Rätsel ist gelöst – wunderbar gemacht.';
@@ -415,7 +433,7 @@ function weiter() {
     text += ' Noch eins?';
     setTimeout(() => zeigeDialog('Geschafft!', text,
       Object.keys(EINSTELLUNGEN.stufen).map(k => ({ text: EINSTELLUNGEN.stufen[k].name, haupt: k === S.stufe, aktion: () => neuesSpiel(k) }))), 1100);
-  } else { speichern(); zeichnen(); }
+  } else zeichnen();
 }
 
 function zeichnen() {
@@ -459,6 +477,10 @@ function zeigeDialog(titel, text, knoepfe) {
 function schliesseDialog() { dialog.hidden = true; dialogOffen = false; }
 
 // ===================== Bedienung =====================
+document.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => {
+  startEl.hidden = true;
+  neuesSpiel(b.dataset.start);
+}));
 document.querySelectorAll('[data-stufe]').forEach(b => b.addEventListener('click', () => frageNeuesSpiel(b.dataset.stufe)));
 $('loeschen').addEventListener('click', loeschen);
 zurueckBtn.addEventListener('click', rueckgaengig);
@@ -484,22 +506,17 @@ document.addEventListener('keydown', e => {
 });
 
 // Uhr: zählt nur, solange gespielt wird und das Fenster sichtbar ist
-let takt = 0;
 setInterval(() => {
   if (!S || S.fertig || dialogOffen || document.hidden) return;
   S.zeit = (S.zeit || 0) + 1;
   zeitZeigen();
-  if (++takt % 5 === 0) speichern();
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden && S) speichern(); });
-window.addEventListener('pagehide', () => { if (S) speichern(); });
 
-// Start: letzten Spielstand fortsetzen oder neues leichtes Spiel
-S = laden();
-if (S && !S.fertig) zeichnen();
-else neuesSpiel(S ? S.stufe : 'leicht');
+// Start: immer die Startseite mit der Stufenwahl (alte Spielstände früherer Versionen aufräumen)
+try { localStorage.removeItem('oma-sudoku-v1'); } catch (e) {}
+statistikZeigen();
 
-// Speicher als dauerhaft anfordern, damit Spielstand, Bestzeiten und Zähler nicht aufgeräumt werden
+// Speicher als dauerhaft anfordern, damit Bestzeiten und Zähler nicht aufgeräumt werden
 try {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
 } catch (e) {}

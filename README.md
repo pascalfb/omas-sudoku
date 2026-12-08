@@ -1,7 +1,7 @@
 # Omas Sudoku
 
 Einfaches, gut lesbares Sudoku (Leicht, Mittel, Schwer) als Web-App für den Mac –
-mit Tipp, Rückgängig, Fehleranzeige, Uhr, Bestzeiten und Offline-Modus.
+mit großer Startseite zur Stufenwahl, Tipp, Rückgängig, Fehleranzeige, Uhr, Bestzeiten und Offline-Modus.
 
 **Installation auf dem Mac:** Seite in Safari öffnen → Menü **Ablage → Zum Dock hinzufügen …** → Name „Omas Sudoku“ → **Hinzufügen**.
 
