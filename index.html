@@ -498,6 +498,11 @@ S = laden();
 if (S && !S.fertig) zeichnen();
 else neuesSpiel(S ? S.stufe : 'leicht');
 
+// Speicher als dauerhaft anfordern, damit Spielstand, Bestzeiten und Zähler nicht aufgeräumt werden
+try {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
+} catch (e) {}
+
 // Offline-Fähigkeit, wenn die Seite von einem eigenen Server kommt
 try {
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) {

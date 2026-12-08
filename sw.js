@@ -1,6 +1,6 @@
 // Service Worker: sorgt dafür, dass Sudoku auch ohne Internet startet.
 // Bei jedem Update der App: VERSION hochzählen (z. B. 'sudoku-v2').
-const VERSION = 'sudoku-v1';
+const VERSION = 'sudoku-v2';
 const DATEIEN = ['./', './index.html', './manifest.webmanifest', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
